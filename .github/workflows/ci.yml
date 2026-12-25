@@ -21,7 +21,10 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+        timeout-minutes: 6
+      # A test stuck for 60 s prints every thread's stack and fails the run instead of hanging
+      - run: python -X faulthandler -u -m pytest -v -o faulthandler_timeout=60 -o faulthandler_exit_on_timeout=true
+        timeout-minutes: 4
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

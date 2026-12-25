@@ -115,20 +115,28 @@ def test_menu_has_every_entry(make_window):
 def test_reboot_needs_confirmation(make_window, qapp, answer, expected):
     win = make_window(["a1"])
 
-    def respond():
-        box = QtWidgets.QApplication.activeModalWidget()
-        assert box.defaultButton().text() == "Hủy"
-        if answer:
-            next(b for b in box.buttons() if b.text() == answer).click()
-        else:
-            box.reject()
+    defaults = []
 
+    def respond():
+        # An exception here would leave the modal box open forever, so check after it has closed
+        box = QtWidgets.QApplication.activeModalWidget()
+        if not isinstance(box, QtWidgets.QMessageBox):
+            return  # not on screen yet: the timer tries again
+        timer.stop()
+        defaults.append(box.defaultButton().text() if box.defaultButton() else None)
+        button = next((b for b in box.buttons() if b.text() == answer), None)
+        button.click() if button else box.reject()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(respond)
     with patch.object(da.DeviceActions, "reboot") as reboot:
-        QtCore.QTimer.singleShot(50, respond)
+        timer.start(50)
         win.reboot_phone("a1")
+        timer.stop()
         for _ in range(20):
             qapp.processEvents()
             time.sleep(0.01)
+    assert defaults == ["Hủy"]
     assert reboot.call_count == expected
 
 
