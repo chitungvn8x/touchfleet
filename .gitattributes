@@ -1,0 +1,7 @@
+* text=auto
+*.bat text eol=crlf
+*.dll binary
+*.exe binary
+*.ico binary
+*.png binary
+third_party/scrcpy/scrcpy-server binary

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Build output
+build/
+dist/
+
+# Local files
+*.lnk
+*.log
+.env
+.idea/
+.vscode/
