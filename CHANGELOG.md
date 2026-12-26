@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Zoom buttons (magnifier + and −) pinch the content on the phone with two fingers, synced to the Slaves
 - View-only mode per phone or for all: blocks mouse, keyboard, sync and phone commands from the PC until unlocked
