@@ -88,6 +88,29 @@ class DeviceManager:
         except Exception as e:
             print(f"[DeviceManager] Failed to save device names: {e}")
 
+    @property
+    def _view_only_file(self) -> str:
+        return os.path.join(os.path.dirname(self.names_file), "view_only.json")
+
+    def load_view_only(self) -> set:
+        """Serials of the phones that were left in view-only mode."""
+        try:
+            with open(self._view_only_file, "r", encoding="utf-8") as f:
+                return {str(s) for s in json.load(f)}
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            print(f"[DeviceManager] Failed to load view-only phones: {e}")
+        return set()
+
+    def save_view_only(self, serials):
+        try:
+            os.makedirs(os.path.dirname(self.names_file), exist_ok=True)
+            with open(self._view_only_file, "w", encoding="utf-8") as f:
+                json.dump(sorted(serials), f, indent=2)
+        except Exception as e:
+            print(f"[DeviceManager] Failed to save view-only phones: {e}")
+
     def get_custom_name(self, serial: str) -> str:
         return self.custom_names.get(serial, "")
 

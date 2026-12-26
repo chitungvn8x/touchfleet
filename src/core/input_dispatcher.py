@@ -125,6 +125,7 @@ class InputDispatcher:
         self.master_serial: Optional[str] = None
         self.slave_serials: Set[str] = set()
         self.input_mode: str = "Both"  # "PC Mouse", "Physical Touch", "Both"
+        self.view_only: Set[str] = set()  # phones that take no input from this app at all
 
         self.workers: Dict[str, DeviceShellWorker] = {}
         self.device_dimensions: Dict[str, Tuple[int, int, int]] = {}  # (w, h, orientation)
@@ -442,6 +443,10 @@ class InputDispatcher:
             if worker:
                 worker.send_command("input keyevent 224 && wm dismiss-keyguard")
 
+    def pinch_targets(self, origin_serial: str) -> List[str]:
+        """Phones a zoom button acts on: synced like a click. The input mode does not matter, it is an explicit button."""
+        return self._get_target_serials(origin_serial, "PC Mouse")
+
     def _should_dispatch(self, source: str) -> bool:
         if source in ("PC Mouse", "PC Keyboard") and self.input_mode not in ("PC Mouse", "Both"):
             return False
@@ -452,6 +457,8 @@ class InputDispatcher:
     def _get_target_serials(self, origin_serial: Optional[str], source: str) -> List[str]:
         targets = []
         if source in ("PC Mouse", "PC Keyboard"):
+            if (origin_serial or self.master_serial) in self.view_only:
+                return []  # a locked Master does not pass PC input on to its Slaves either
             # If user interacted with the Master AND sync is ON AND at least 1 slave is selected:
             if origin_serial and origin_serial == self.master_serial and self.sync_enabled and len(self.slave_serials) > 0:
                 targets.append(self.master_serial)
@@ -472,7 +479,7 @@ class InputDispatcher:
         seen = set()
         out = []
         for s in targets:
-            if s and s not in seen and (s in self.workers or self.mock_mode):
+            if s and s not in seen and s not in self.view_only and (s in self.workers or self.mock_mode):
                 seen.add(s)
                 out.append(s)
         return out

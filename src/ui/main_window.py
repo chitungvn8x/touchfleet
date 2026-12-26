@@ -11,6 +11,7 @@ from src.core.device_manager import DeviceManager, AndroidDevice
 from src.core.scrcpy_manager import ScrcpyManager
 from src.core.input_dispatcher import InputDispatcher
 from src.core.input_capture import PCMouseCapture, PCKeyboardCapture, PhysicalTouchCapture
+from src.core.pinch import PinchManager
 from src.core.touch_decoder import TouchEvent
 from src.ui import phone_layout, theme
 from src.ui.device_card import DeviceCard
@@ -137,6 +138,8 @@ class FlowLayout(QtWidgets.QLayout):
 
 class MainWindow(QtWidgets.QMainWindow):
     """The TouchFleet main window."""
+    pinch_failed = QtCore.Signal(str, str)  # serial, error; emitted from the pinch threads
+
     def __init__(self, adb_path: str, scrcpy_path: str, mock_mode: bool = False):
         super().__init__()
         self.adb_path = adb_path
@@ -154,6 +157,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.device_manager = DeviceManager(self.adb_path)
         self.scrcpy_manager = ScrcpyManager(self.scrcpy_path, self.adb_path)
         self.dispatcher = InputDispatcher(self.adb_path, mock_mode=self.mock_mode)
+
+        self.pinch_manager = PinchManager(self.scrcpy_manager.scrcpy_path, self.scrcpy_manager.adb_path,
+                                          self.pinch_failed.emit)
+        self.pinch_failed.connect(lambda s, err: self._notify(s, f"Không zoom được: {err}"))
+        if not self.mock_mode:
+            self.dispatcher.view_only = self.device_manager.load_view_only()
 
         # Input capture
         self.mouse_capture = PCMouseCapture(self._on_pc_gesture)
@@ -331,6 +340,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._launch_gen.pop(s, None)
                 self._launching_serials.discard(s)
                 self.scrcpy_manager.stop_mirror(s)
+                self.pinch_manager.stop(s)
                 self.mouse_capture.remove_device_geometry(s)
                 self.missed_scans.pop(s, None)
                 removed_any = True
@@ -352,6 +362,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 card.hide_requested.connect(lambda ser: self.set_phone_hidden(ser, True))
                 card.menu_requested.connect(self.show_phone_menu)
                 card.tasks_requested.connect(self.show_task_panel)
+                card.pinch_requested.connect(self.pinch_phone)
+                card.view_only_toggled.connect(lambda ser: self.set_view_only([ser], not self.is_view_only(ser)))
+                card.set_view_only(self.is_view_only(dev.serial))
                 card.resized.connect(self._on_card_resized)
                 self.cards[dev.serial] = card
                 newly_added.append(dev.serial)
@@ -476,6 +489,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.phones_menu.clear()
         self._phone_actions: Dict[str, QtGui.QAction] = {}
         self.phones_menu.addAction("Hiện tất cả").triggered.connect(lambda: self.show_all_phones())
+        self.phones_menu.addAction("Chỉ xem tất cả").triggered.connect(lambda: self.set_view_only(self.cards, True))
+        self.phones_menu.addAction("Cho thao tác tất cả").triggered.connect(lambda: self.set_view_only(self.cards, False))
         self.phones_menu.addSeparator()
         for s, card in self.cards.items():
             label = f"{card.device.display_name}  ·  {theme.CONNECTION_LABELS[self._connection_type(s)]}"
@@ -886,6 +901,35 @@ class MainWindow(QtWidgets.QMainWindow):
         """Wakes and unlocks this phone only."""
         self.dispatcher.dispatch_unlock_screen([serial])
 
+    # --- View only, and zooming the phone's content -----------------------------------------
+
+    def is_view_only(self, serial: str) -> bool:
+        return serial in self.dispatcher.view_only
+
+    def set_view_only(self, serials, on: bool):
+        """Blocks (or allows again) everything this app sends to these phones. Touching the phone itself still works."""
+        serials = list(serials)
+        if on:
+            self.dispatcher.view_only.update(serials)
+        else:
+            self.dispatcher.view_only.difference_update(serials)
+        for s in serials:
+            self.cards[s].set_view_only(on)
+        if not self.mock_mode:
+            self.device_manager.save_view_only(self.dispatcher.view_only)
+
+    def _remind_view_only(self, serial: str):
+        # Deferred: called from the input hooks, which must return at once
+        QtCore.QTimer.singleShot(0, lambda: self._notify(
+            serial, "Đang chỉ xem. Bấm nút con mắt dưới phone để mở khóa thao tác.", 2500))
+
+    def pinch_phone(self, serial: str, zoom_in: bool):
+        """Zooms the content on the phone a little, and on the Slaves too when this is the synced Master."""
+        for s in self.dispatcher.pinch_targets(serial):
+            dev = self.device_manager.devices.get(s)
+            if not self.mock_mode:
+                self.pinch_manager.pinch(s, zoom_in, dev.adb_port if dev else 5037)
+
     # --- Right-click menu -------------------------------------------------------------------
 
     @staticmethod
@@ -973,24 +1017,32 @@ class MainWindow(QtWidgets.QMainWindow):
 
         def add(icon_name, text, func):
             # Deferred, so dialogs open after the menu has fully closed
-            menu.addAction(theme.icon(icon_name), text).triggered.connect(
+            action = menu.addAction(theme.icon(icon_name), text)
+            action.triggered.connect(
                 lambda: QtCore.QTimer.singleShot(0, lambda: serial in self.cards and func(serial)))
+            return action
 
         zoomed = serial == self.zoomed_serial
-        add("zoom_out" if zoomed else "zoom_in", "Thu nhỏ màn hình" if zoomed else "Mở màn hình lớn", self.toggle_zoom)
+        locked = self.is_view_only(serial)
+        add("shrink" if zoomed else "enlarge", "Thu nhỏ màn hình" if zoomed else "Mở màn hình lớn", self.toggle_zoom)
         shown = self.is_view_on(serial)
         add("emulator", "Tắt màn hình" if shown else "Hiển thị màn hình", lambda s: self.set_view_on(s, not shown))
+        add("eye", "Cho thao tác từ PC" if locked else "Chỉ xem", lambda s: self.set_view_only([s], not locked))
         menu.addSeparator()
-        add("tasks", "Đa nhiệm…", self.show_task_panel)
+        changes_phone = [add("tasks", "Đa nhiệm…", self.show_task_panel)]
         recent = menu.addMenu(theme.icon("recent"), "Ứng dụng gần nhất")
-        self._load_app_menu(serial, recent)
-        add("apk", "Cài đặt APK…", self.install_apks)
-        add("import", "Nhập tệp…", self.import_files)
+        changes_phone.append(recent.menuAction())
+        if not locked:
+            self._load_app_menu(serial, recent)
+        changes_phone.append(add("apk", "Cài đặt APK…", self.install_apks))
+        changes_phone.append(add("import", "Nhập tệp…", self.import_files))
         add("export", "Xuất tệp…", self.export_files)
         menu.addSeparator()
         add("edit", "Đổi tên…", self._on_card_rename_requested)
-        add("settings", "Mở cài đặt", self.open_phone_settings)
-        add("restart", "Khởi động lại…", self.reboot_phone)
+        changes_phone.append(add("settings", "Mở cài đặt", self.open_phone_settings))
+        changes_phone.append(add("restart", "Khởi động lại…", self.reboot_phone))
+        for action in changes_phone:
+            action.setEnabled(not locked)
         return menu
 
     def _load_app_menu(self, serial: str, menu: QtWidgets.QMenu):
@@ -1127,6 +1179,9 @@ class MainWindow(QtWidgets.QMainWindow):
         origin = self.last_active_serial or self.master_serial
         if not origin or self._popup_open():
             return
+        if self.is_view_only(origin):
+            self._remind_view_only(origin)
+            return
         if action_type == "text":
             self.dispatcher.dispatch_text(origin, str(value), source="PC Keyboard")
         elif action_type == "keyevent":
@@ -1148,7 +1203,10 @@ class MainWindow(QtWidgets.QMainWindow):
             dur_ms = args[5] if len(args) > 5 else 100
 
         if origin_serial:
-            self.last_active_serial = origin_serial
+            self.last_active_serial = origin_serial  # also when locked: typing must not go to the previous phone
+        if self.is_view_only(origin_serial):
+            self._remind_view_only(origin_serial)
+            return
 
         if gesture == "tap":
             self.dispatcher.dispatch_tap(origin_serial, sx, sy, source="PC Mouse")
@@ -1257,6 +1315,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mouse_capture.stop()
         self.keyboard_capture.stop()
         self.touch_capture.stop_capture()
+        self.pinch_manager.stop_all()
         self.scrcpy_manager.stop_all()
         self.dispatcher.stop_all()
         super().closeEvent(event)

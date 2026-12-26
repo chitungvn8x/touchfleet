@@ -13,7 +13,9 @@
 
 - **Live view** of every phone connected over USB, over Wi-Fi, or running in an emulator, powered by [scrcpy](https://github.com/Genymobile/scrcpy).
 - **Touch sync**: pick one *Master* and any number of *Slaves*. What you tap, swipe or type on the Master is repeated on the Slaves, scaled to each screen. It works with the PC mouse and with your finger on the Master phone itself.
-- **Automatic layout**: phones always sit side by side and the window hugs them. Drag a border and everything scales. The magnifier makes one phone 30% bigger without covering the others.
+- **Automatic layout**: phones always sit side by side and the window hugs them. Drag a border and everything scales. The enlarge button makes one phone 30% bigger without covering the others.
+- **Zoom the content**: the magnifier + and − buttons pinch the phone screen with two fingers.
+- **View only**: the eye button blocks everything the PC sends to a phone until you unlock it.
 - **Show or hide** any phone, or filter by USB, Wi-Fi and emulator.
 - **Right-click menu** on each phone: switch or close apps, recent apps, install APK, import and export files, rename, open settings, reboot, or pause its view to save PC resources.
 

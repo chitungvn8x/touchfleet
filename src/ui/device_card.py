@@ -38,11 +38,14 @@ class DeviceCard(QtWidgets.QFrame):
     hide_requested = QtCore.Signal(str)        # serial
     menu_requested = QtCore.Signal(str)        # serial
     tasks_requested = QtCore.Signal(str)       # serial
+    pinch_requested = QtCore.Signal(str, bool) # serial, zoom_in
+    view_only_toggled = QtCore.Signal(str)     # serial
     resized = QtCore.Signal(str, int, int, int, int) # serial, x, y, w, h
 
     def __init__(self, device: AndroidDevice, parent=None):
         super().__init__(parent)
         self.device = device
+        self.view_only = False
         self.aspect_ratio = (device.width / device.height) if (device.width and device.height) else (9 / 19.5)
 
         # Row heights below + spacing + margins must add up to CARD_CHROME_H (see set_phone_size)
@@ -83,13 +86,19 @@ class DeviceCard(QtWidgets.QFrame):
 
         # Row 2: actions for this phone only
         h3 = QtWidgets.QHBoxLayout()
-        h3.setSpacing(4)
+        h3.setSpacing(1)
         self.btn_lock = self._icon_button("lock", "Khóa (tắt) màn hình phone này", self.lock_requested)
         self.btn_unlock = self._icon_button("unlock", "Mở sáng màn hình phone này", self.unlock_requested)
         self.btn_tasks = self._icon_button("tasks", "Đa nhiệm: chuyển hoặc đóng ứng dụng", self.tasks_requested)
         self.btn_hide = self._icon_button("hide", "Ẩn phone này khỏi cửa sổ (hiện lại trong menu Phone)", self.hide_requested)
-        self.btn_zoom = self._icon_button("zoom_in", "Phóng to phone này 30%", self.zoom_toggled)
-        for btn in (self.btn_tasks, self.btn_lock, self.btn_unlock, self.btn_hide, self.btn_zoom):
+        self.btn_zoom = self._icon_button("enlarge", "Phóng to phone này 30%", self.zoom_toggled)
+        self.btn_view_only = self._icon_button("eye", "", self.view_only_toggled)
+        self.btn_pinch_out = self._icon_button("zoom_out", "Thu nhỏ nội dung trên phone (chụm hai ngón)", None)
+        self.btn_pinch_in = self._icon_button("zoom_in", "Phóng to nội dung trên phone (tách hai ngón)", None)
+        self.btn_pinch_out.clicked.connect(lambda: self.pinch_requested.emit(self.device.serial, False))
+        self.btn_pinch_in.clicked.connect(lambda: self.pinch_requested.emit(self.device.serial, True))
+        for btn in (self.btn_view_only, self.btn_pinch_out, self.btn_pinch_in, self.btn_tasks,
+                    self.btn_lock, self.btn_unlock, self.btn_hide, self.btn_zoom):
             btn.setFixedHeight(26)
             btn.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
             h3.addWidget(btn, 1)
@@ -99,6 +108,7 @@ class DeviceCard(QtWidgets.QFrame):
         self.status = ""
         self.update_status("READY", theme.MUTED)
         self.set_phone_size(240, int(240 / self.aspect_ratio))
+        self.set_view_only(False)
         self._update_buttons()
         self._update_border()
 
@@ -123,11 +133,23 @@ class DeviceCard(QtWidgets.QFrame):
         btn.setToolTip(tip)
         btn.setFocusPolicy(QtCore.Qt.NoFocus)
         btn.setCursor(QtCore.Qt.PointingHandCursor)
-        btn.clicked.connect(lambda: signal.emit(self.device.serial))
+        if signal is not None:
+            btn.clicked.connect(lambda: signal.emit(self.device.serial))
         return btn
 
+    def set_view_only(self, on: bool):
+        """Shows whether this phone refuses input from the PC."""
+        self.view_only = on
+        for btn in (self.btn_pinch_out, self.btn_pinch_in, self.btn_tasks, self.btn_lock, self.btn_unlock):
+            btn.setEnabled(not on)
+        self.btn_view_only.setToolTip("Đang chỉ xem: bấm để cho phép thao tác từ PC" if on
+                                      else "Chỉ xem: chặn mọi thao tác từ PC lên phone này")
+        theme.set_prop(self.btn_view_only, "active", "viewonly" if on else "")
+        theme.set_prop(self, "viewonly", "true" if on else "")
+        self.update_title()
+
     def set_zoomed(self, zoomed: bool):
-        self.btn_zoom.setIcon(theme.icon("zoom_out" if zoomed else "zoom_in"))
+        self.btn_zoom.setIcon(theme.icon("shrink" if zoomed else "enlarge"))
         self.btn_zoom.setToolTip("Thu về kích thước thường" if zoomed else "Phóng to phone này 30%")
         theme.set_prop(self.btn_zoom, "active", "zoom" if zoomed else "")
 
@@ -137,9 +159,6 @@ class DeviceCard(QtWidgets.QFrame):
             return
         self.container.setFixedSize(fit_w, fit_h)
         self.setFixedSize(fit_w + CARD_CHROME_W, fit_h + CARD_CHROME_H)
-        roomy = fit_w >= 230
-        self.btn_lock.setText("Khóa" if roomy else "")
-        self.btn_unlock.setText("Mở" if roomy else "")
         self._update_buttons()
         self.layout.activate()
         self.resized.emit(self.device.serial, 0, 0, fit_w, fit_h)
@@ -166,7 +185,7 @@ class DeviceCard(QtWidgets.QFrame):
 
     def update_title(self):
         """Updates the displayed card title using custom name if set, otherwise device model."""
-        self.lbl_title.setText(self.device.display_name)
+        self.lbl_title.setText(self.device.display_name + (" [Chỉ xem]" if self.view_only else ""))
         self.lbl_title.setToolTip(f"{self.device.display_name} ({self.device.model} | {self.device.serial})")
 
     def update_status(self, text: str, color: str = theme.GREEN):

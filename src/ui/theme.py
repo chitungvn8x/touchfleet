@@ -17,6 +17,7 @@ RED = "#ef5b5b"
 ICONS = {
     "refresh": "\ue72c", "play": "\ue768", "stop": "\ue71a", "sync": "\ue895",
     "lock": "\ue72e", "unlock": "\ue785", "zoom_in": "\ue8a3", "zoom_out": "\ue71f",
+    "enlarge": "\ue740", "shrink": "\ue73f",
     "restart": "\ue777", "settings": "\ue713", "apk": "\ue896", "recent": "\ue81c",
     "import": "\ue8b5", "export": "\uede1", "folder": "\ue8b7", "file": "\ue8a5",
     "tasks": "\ue7c4", "home": "\ue80f", "close": "\ue711",
@@ -114,6 +115,7 @@ QLabel#empty {{ color: {MUTED}; font-size: 13px; }}
 DeviceCard {{ background: {SURFACE}; border: 2px solid {BORDER}; border-radius: 8px; }}
 DeviceCard[role="master"] {{ border-color: {ACCENT}; }}
 DeviceCard[role="slave"] {{ border-color: {AMBER}; }}
+DeviceCard[viewonly="true"] {{ border-color: {RED}; }}
 DeviceCard QLabel {{ background: transparent; border: none; }}
 DeviceCard QLabel#title {{ font-weight: 600; }}
 DeviceCard QLabel#status {{ font-size: 13px; }}
@@ -126,6 +128,7 @@ DeviceCard QPushButton[active="slave"] {{ background: #7a5510; border-color: {AM
 DeviceCard QPushButton[segment="left"] {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
 DeviceCard QPushButton[segment="right"] {{ border-top-left-radius: 0; border-bottom-left-radius: 0; }}
 DeviceCard QPushButton[active="zoom"] {{ background: #22324d; border-color: {ACCENT}; }}
+DeviceCard QPushButton[active="viewonly"] {{ background: #5c2626; border-color: {RED}; }}
 DeviceCard QPushButton:disabled {{ background: transparent; border-color: transparent; color: #555b67; }}
 
 QFrame#taskPanel {{ background: {SURFACE}; border: 1px solid {ACCENT}; border-radius: 8px; }}

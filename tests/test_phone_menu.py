@@ -103,7 +103,7 @@ def test_menu_has_every_entry(make_window):
     win = make_window(["a1", "a2"])
     menu, apps = menu_for(win, "a1")
     texts = [a.text() for a in menu.actions() if a.text()]
-    assert texts == ["Mở màn hình lớn", "Hiển thị màn hình", "Đa nhiệm…", "Ứng dụng gần nhất", "Cài đặt APK…", "Nhập tệp…",
+    assert texts == ["Mở màn hình lớn", "Hiển thị màn hình", "Chỉ xem", "Đa nhiệm…", "Ứng dụng gần nhất", "Cài đặt APK…", "Nhập tệp…",
                      "Xuất tệp…", "Đổi tên…", "Mở cài đặt", "Khởi động lại…"]
     # Recent first (launcher is not an app), then "Xem thêm" with user-installed apps only
     assert [a.text() for a in apps.actions() if a.text()] == ["Game X", "Cài đặt", "Xem thêm"]
