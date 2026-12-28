@@ -13,6 +13,7 @@ from src.core.input_dispatcher import InputDispatcher
 from src.core.input_capture import PCMouseCapture, PCKeyboardCapture, PhysicalTouchCapture
 from src.core.pinch import PinchManager
 from src.core.touch_decoder import TouchEvent
+from src.core.wifi_reconnect import WifiReconnector
 from src.ui import phone_layout, theme
 from src.ui.device_card import DeviceCard
 from src.ui.phone_dialogs import PhoneFileDialog, TaskPanel, TaskRunner, Toast
@@ -138,6 +139,7 @@ class FlowLayout(QtWidgets.QLayout):
 
 class MainWindow(QtWidgets.QMainWindow):
     """The TouchFleet main window."""
+    wifi_connected = QtCore.Signal()  # emitted from the Wi-Fi reconnect thread
     pinch_failed = QtCore.Signal(str, str)  # serial, error; emitted from the pinch threads
 
     def __init__(self, adb_path: str, scrcpy_path: str, mock_mode: bool = False):
@@ -208,6 +210,15 @@ class MainWindow(QtWidgets.QMainWindow):
         # Background asynchronous scanner
         self.scanner = BackgroundScanner(self.device_manager)
         self.scanner.scan_completed.connect(self._on_devices_scanned)
+
+        # Not in mock mode, which must leave adb and the saved phones alone
+        self.wifi: Optional[WifiReconnector] = None
+        if not self.mock_mode:
+            self.wifi_connected.connect(self.scanner.trigger_scan)
+            folder = os.path.dirname(self.device_manager.names_file)
+            self.wifi = WifiReconnector(self.adb_path, os.path.join(folder, "wifi_phones.json"),
+                                        self.wifi_connected.emit, known=self.device_manager.custom_names)
+            self.scanner.scan_completed.connect(lambda devs: self.wifi.update(d.serial for d in devs))
 
         # Update geometry timer for mouse hook (monitors Master container position on screen)
         # 250ms is plenty for mouse routing without wasting CPU cycles
@@ -493,6 +504,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.phones_menu.addAction("Hiện tất cả").triggered.connect(lambda: self.show_all_phones())
         self.phones_menu.addAction("Chỉ xem tất cả").triggered.connect(lambda: self.set_view_only(self.cards, True))
         self.phones_menu.addAction("Cho thao tác tất cả").triggered.connect(lambda: self.set_view_only(self.cards, False))
+        if self.wifi:
+            auto = self.phones_menu.addAction("Tự nối lại phone Wi-Fi")
+            auto.setCheckable(True)
+            auto.setChecked(self.wifi.enabled)
+            auto.triggered.connect(self.wifi.set_enabled)
         self.phones_menu.addSeparator()
         for s, card in self.cards.items():
             label = f"{card.device.display_name}  ·  {theme.CONNECTION_LABELS[self._connection_type(s)]}"
@@ -1330,6 +1346,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.keyboard_capture.stop()
         self.touch_capture.stop_capture()
         self.pinch_manager.stop_all()
+        if self.wifi:
+            self.wifi.stop()
         self.scrcpy_manager.stop_all()
         self.dispatcher.stop_all()
         super().closeEvent(event)

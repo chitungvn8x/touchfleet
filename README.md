@@ -67,7 +67,7 @@ third_party\scrcpy\adb.exe tcpip 5555
 third_party\scrcpy\adb.exe connect PHONE_IP:5555
 ```
 
-In the packaged app, `adb.exe` is in `_internal\third_party\scrcpy`. Most phones need this again after a reboot.
+In the packaged app, `adb.exe` is in `_internal\third_party\scrcpy`. After that TouchFleet remembers the phone and connects it again by itself, also after the PC restarts (**Phone** menu > **Tự nối lại phone Wi-Fi**). Most phones need the cable again after the phone itself reboots, and `connect` again if the phone's IP address changes.
 
 ## Good to know
 

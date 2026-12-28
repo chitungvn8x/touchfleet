@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Phones used over Wi-Fi are remembered and connected again when TouchFleet starts or the network drops; can be turned off in the Phone menu
+
 ## 1.1.1
 
 - Fixed: after a phone view started or reconnected while another program was in use, clicking a phone did not bring TouchFleet to the front, and the phone view took the keyboard focus

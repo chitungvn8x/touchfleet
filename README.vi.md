@@ -65,7 +65,7 @@ third_party\scrcpy\adb.exe tcpip 5555
 third_party\scrcpy\adb.exe connect IP_CUA_PHONE:5555
 ```
 
-Với bản đóng gói, `adb.exe` nằm trong `_internal\third_party\scrcpy`. Đa số phone phải làm lại sau khi khởi động lại.
+Với bản đóng gói, `adb.exe` nằm trong `_internal\third_party\scrcpy`. Sau đó TouchFleet nhớ phone và tự nối lại, kể cả khi PC khởi động lại (menu **Phone** > **Tự nối lại phone Wi-Fi**). Nếu chính phone khởi động lại, đa số máy phải cắm cáp làm lại; nếu phone đổi IP thì chạy lại lệnh `connect`.
 
 ## Cần biết
 
