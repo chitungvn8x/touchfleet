@@ -117,3 +117,26 @@ def test_main_window_clears_geometries_when_minimized():
         assert len(win.mouse_capture.device_geometries) == 0
 
     win.close()
+
+
+@pytest.mark.parametrize("ours, blocked, expected", [(True, False, 1), (False, False, 0), (True, True, 0)])
+def test_press_on_our_window_asks_to_come_to_front(ours, blocked, expected):
+    presses = []
+    pmc = PCMouseCapture(lambda *args: None)
+    pmc.on_press = lambda: presses.append(1)
+    pmc.is_blocked = lambda: blocked
+    pmc.set_root_hwnd(0x12345)
+    pmc.update_device_geometry("phone_1", 100, 100, 300, 500, 1080, 2400)
+    with patch("src.core.input_capture.user32") as mock_user32:
+        mock_user32.IsIconic.return_value = False
+        mock_user32.IsWindowVisible.return_value = True
+        hwnd = 0x12345 if ours else 0x99999
+        mock_user32.WindowFromPoint.return_value = hwnd
+        mock_user32.GetAncestor.return_value = hwnd
+        mock_user32.CallNextHookEx.return_value = 0
+        pmc.start()
+        event = MSLLHOOKSTRUCT()
+        event.pt = POINT(150, 150)
+        pmc.c_proc(0, 0x0201, ctypes.pointer(event))
+        pmc.c_proc(0, 0x0200, ctypes.pointer(event))  # moving the mouse asks for nothing
+    assert len(presses) == expected

@@ -73,6 +73,7 @@ class PCMouseCapture:
         self.c_proc = None
         self.on_context: Optional[Callable] = None  # func(serial): right click on a phone
         self.is_blocked: Optional[Callable] = None  # func() -> bool: a menu or dialog is open
+        self.on_press: Optional[Callable] = None  # func(): button pressed on TouchFleet's window
         self._context_serial: Optional[str] = None
 
         # Dict mapping serial -> (screen_x, screen_y, w, h, dev_w, dev_h)
@@ -163,6 +164,9 @@ class PCMouseCapture:
                 # A click that closes a menu, or lands beside a dialog, must not reach the phone
                 if wParam in (WM_LBUTTONDOWN, WM_RBUTTONDOWN) and self.is_blocked and self.is_blocked():
                     return user32.CallNextHookEx(None, nCode, wParam, lParam)
+
+                if wParam in (WM_LBUTTONDOWN, WM_RBUTTONDOWN) and self.root_hwnd and self.on_press:
+                    self.on_press()
 
                 if wParam == WM_RBUTTONDOWN:
                     self._context_serial = self._serial_at(mx, my)

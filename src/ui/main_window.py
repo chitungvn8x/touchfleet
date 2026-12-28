@@ -168,6 +168,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mouse_capture = PCMouseCapture(self._on_pc_gesture)
         self.mouse_capture.on_context = self._on_video_right_click
         self.mouse_capture.is_blocked = self._popup_open
+        # Later, so Windows has first done its own part of the click
+        self.mouse_capture.on_press = lambda: QtCore.QTimer.singleShot(50, self._bring_to_front)
         self.keyboard_capture = PCKeyboardCapture(self._on_pc_key_event)
         self.touch_capture = PhysicalTouchCapture(self.adb_path, self._on_physical_touch)
 
@@ -935,6 +937,18 @@ class MainWindow(QtWidgets.QMainWindow):
     @staticmethod
     def _popup_open() -> bool:
         return bool(QtWidgets.QApplication.activePopupWidget() or QtWidgets.QApplication.activeModalWidget())
+
+    def _bring_to_front(self):
+        """
+        A video belongs to another program (scrcpy). If it is the active window, Windows does not raise
+        TouchFleet on a click, so this does.
+        """
+        if self.isMinimized() or not self.isVisible() or self._popup_open():
+            return
+        user32, hwnd = ctypes.windll.user32, int(self.winId())
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        if user32.GetForegroundWindow() != hwnd:
+            user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
 
     def _on_video_right_click(self, serial: str):
         """From the mouse hook. Before the video is docked, Qt itself reports the right click."""

@@ -3,6 +3,7 @@ import os
 import time
 import pytest
 from unittest.mock import MagicMock, patch
+from src.core import scrcpy_manager as sm
 from src.core.scrcpy_manager import ScrcpyManager, ScrcpyInstance
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,3 +55,20 @@ def test_resize_window_safe_bounds():
             args = mock_set_pos.call_args[0]
             assert args[4] == 32  # safe_w clamped to >= 32
             assert args[5] == 32  # safe_h clamped to >= 32
+
+
+def test_video_is_a_child_window_before_it_is_docked():
+    """Docking a top-level window would take the focus from the program in use."""
+    manager = ScrcpyManager("scrcpy.exe", "adb.exe")
+    inst = ScrcpyInstance("s1", MagicMock(), "t", 27183, 0x200)
+    inst.hwnd = 0x100
+    with patch("src.core.scrcpy_manager.user32") as u:
+        u.GetWindowLongPtrW.return_value = sm.WS_POPUP | sm.WS_VISIBLE
+        manager._attach(inst)
+    calls = [c for c in u.mock_calls if c[0] in ("SetWindowLongPtrW", "SetParent")]
+    assert calls[0][0] == "SetWindowLongPtrW" and calls[0][1][2] & sm.WS_CHILD
+    assert calls[1][0] == "SetParent"
+
+
+def test_video_windows_do_not_become_active_when_shown():
+    assert ScrcpyManager("scrcpy.exe", "adb.exe")._environment(5037)["SDL_WINDOW_ACTIVATE_WHEN_SHOWN"] == "0"

@@ -69,6 +69,7 @@ SWP_NOACTIVATE = 0x0010
 SWP_SHOWWINDOW = 0x0040
 SWP_FRAMECHANGED = 0x0020
 HWND_TOP = 0
+SW_SHOWNA = 8  # show without taking the focus from the program in use
 
 # scrcpy only shows its window once the first video frame has been rendered. Reparenting it before
 # that point crashes scrcpy (0xC0000094), so we wait for it to be visible for this long first.
@@ -142,6 +143,8 @@ class ScrcpyManager:
         env["ANDROID_ADB_SERVER_PORT"] = str(adb_port)
         env["SCRCPY_SERVER_PATH"] = os.path.join(scrcpy_dir, "scrcpy-server")
         env["PATH"] = f"{os.path.dirname(self.adb_path)};{scrcpy_dir};" + env.get("PATH", "")
+        # SDL would make each new video window the active one, taking the focus from the program in use
+        env["SDL_WINDOW_ACTIVATE_WHEN_SHOWN"] = "0"
         return env
 
     def list_apps(self, serial: str, adb_port: int = 5037) -> List[AppInfo]:
@@ -292,13 +295,16 @@ class ScrcpyManager:
         hwnd = inst.hwnd
         if not (inst.container_id and user32.IsWindow(inst.container_id)):
             return
-        user32.SetParent(hwnd, inst.container_id)
 
         # Strip all top-level window borders, caption, minimize/maximize/close buttons
         mask = (WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME)
         raw_style = user32.GetWindowLongPtrW(hwnd, GWL_STYLE)
         new_style = (raw_style & (~mask & 0xFFFFFFFF)) | WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
         user32.SetWindowLongPtrW(hwnd, GWL_STYLE, new_style if new_style < 0x80000000 else new_style - 0x100000000)
+
+        # Only after WS_CHILD is set: docking a top-level window makes it the active one. The user's typing
+        # in another program would then go to the phone, and clicks would not bring TouchFleet to the front.
+        user32.SetParent(hwnd, inst.container_id)
 
         # Strip extended dialog / window edge styles
         raw_ex = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
@@ -307,7 +313,7 @@ class ScrcpyManager:
 
         # force=True so SWP_FRAMECHANGED always applies
         self.resize_window(inst.serial, force=True)
-        user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        user32.ShowWindow(hwnd, SW_SHOWNA)
         user32.UpdateWindow(hwnd)
 
     def verify_embed(self, serial: str, container_id: int) -> str:
@@ -387,7 +393,7 @@ class ScrcpyManager:
         if serial in self.instances and self.instances[serial].hwnd:
             hwnd = self.instances[serial].hwnd
             if user32.IsWindow(hwnd):
-                user32.ShowWindow(hwnd, 5 if visible else 0)
+                user32.ShowWindow(hwnd, SW_SHOWNA if visible else 0)
 
     def get_error(self, serial: str) -> str:
         inst = self.instances.get(serial)

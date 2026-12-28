@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed: after a phone view started or reconnected while another program was in use, clicking a phone did not bring TouchFleet to the front, and the phone view took the keyboard focus
+
 ## 1.1.0
 
 - Zoom buttons (magnifier + and −) pinch the content on the phone with two fingers, synced to the Slaves
