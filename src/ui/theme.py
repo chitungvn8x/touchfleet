@@ -116,6 +116,8 @@ DeviceCard {{ background: {SURFACE}; border: 2px solid {BORDER}; border-radius: 
 DeviceCard[role="master"] {{ border-color: {ACCENT}; }}
 DeviceCard[role="slave"] {{ border-color: {AMBER}; }}
 DeviceCard[viewonly="true"] {{ border-color: {RED}; }}
+DeviceCard[drag="source"] {{ border: 2px dashed {MUTED}; }}
+DeviceCard[drag="target"] {{ border-color: {GREEN}; background: #1d3a2a; }}
 DeviceCard QLabel {{ background: transparent; border: none; }}
 DeviceCard QLabel#title {{ font-weight: 600; }}
 DeviceCard QLabel#status {{ font-size: 13px; }}

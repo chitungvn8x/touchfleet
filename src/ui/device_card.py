@@ -40,12 +40,16 @@ class DeviceCard(QtWidgets.QFrame):
     tasks_requested = QtCore.Signal(str)       # serial
     pinch_requested = QtCore.Signal(str, bool) # serial, zoom_in
     view_only_toggled = QtCore.Signal(str)     # serial
+    drag_moved = QtCore.Signal(str, QtCore.QPoint)    # serial, position on screen
+    drag_finished = QtCore.Signal(str, QtCore.QPoint) # serial, position on screen
     resized = QtCore.Signal(str, int, int, int, int) # serial, x, y, w, h
 
     def __init__(self, device: AndroidDevice, parent=None):
         super().__init__(parent)
         self.device = device
         self.view_only = False
+        self._drag_from = None  # where the title row was pressed
+        self._dragging = False
         self.aspect_ratio = (device.width / device.height) if (device.width and device.height) else (9 / 19.5)
 
         # Row heights below + spacing + margins must add up to CARD_CHROME_H (see set_phone_size)
@@ -64,6 +68,7 @@ class DeviceCard(QtWidgets.QFrame):
         self.lbl_title = theme.ElidedLabel()
         self.lbl_title.setObjectName("title")
         self.lbl_title.setFixedHeight(22)
+        self.lbl_title.setCursor(QtCore.Qt.OpenHandCursor)
         self.update_title()
         h1.addWidget(self.lbl_title, 1)
         # One switch with two halves: Master (only one phone can have it) and Slave (on/off)
@@ -126,6 +131,34 @@ class DeviceCard(QtWidgets.QFrame):
         self.menu_requested.emit(self.device.serial)
         event.accept()
 
+    # Dragging starts on the title row; the video below it belongs to the phone
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.LeftButton and event.position().y() < self.container.y():
+            self._drag_from = event.globalPosition().toPoint()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._drag_from is None:
+            return super().mouseMoveEvent(event)
+        pos = event.globalPosition().toPoint()
+        if (pos - self._drag_from).manhattanLength() >= QtWidgets.QApplication.startDragDistance():
+            self._dragging = True
+        if self._dragging:
+            self.drag_moved.emit(self.device.serial, pos)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != QtCore.Qt.LeftButton or self._drag_from is None:
+            return super().mouseReleaseEvent(event)
+        was_dragging, self._drag_from, self._dragging = self._dragging, None, False
+        if was_dragging:
+            self.drag_finished.emit(self.device.serial, event.globalPosition().toPoint())
+
+    def set_drag_state(self, state: str):
+        """'source' while this card is dragged, 'target' while another one is held over it, else ''."""
+        theme.set_prop(self, "drag", state)
+
     def _icon_button(self, icon_name: str, tip: str, signal) -> QtWidgets.QPushButton:
         btn = QtWidgets.QPushButton()
         btn.setIcon(theme.icon(icon_name))
@@ -186,7 +219,8 @@ class DeviceCard(QtWidgets.QFrame):
     def update_title(self):
         """Updates the displayed card title using custom name if set, otherwise device model."""
         self.lbl_title.setText(self.device.display_name + (" [Chỉ xem]" if self.view_only else ""))
-        self.lbl_title.setToolTip(f"{self.device.display_name} ({self.device.model} | {self.device.serial})")
+        self.lbl_title.setToolTip(f"{self.device.display_name} ({self.device.model} | {self.device.serial})\n"
+                                  "Kéo tên phone thả vào phone khác để đổi chỗ")
 
     def update_status(self, text: str, color: str = theme.GREEN):
         self.status = text

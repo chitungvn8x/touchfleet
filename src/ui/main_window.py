@@ -187,6 +187,9 @@ class MainWindow(QtWidgets.QMainWindow):
         # Which phones are shown
         self.hidden_serials: set = set()
         self.enabled_types: set = set(CONNECTION_TYPES)
+        # Every phone ever shown, in layout order; a phone that comes back gets its old place
+        self.phone_order: List[str] = [] if self.mock_mode else self.device_manager.load_phone_order()
+        self._drag_hint: Optional[Toast] = None  # follows the mouse while a phone is dragged
         self._shown: List[str] = []
 
         # Phones whose view is switched off on the PC only (the phone itself keeps running)
@@ -347,6 +350,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 toast = self._toasts.pop(s, None)
                 if toast:
                     toast.deleteLater()
+                if self._drag_hint and self._drag_hint.property("serial") == s:
+                    self._end_drag()
                 self._apps.pop(s, None)
                 self._shown = [x for x in self._shown if x != s]
                 card.deleteLater()
@@ -378,9 +383,14 @@ class MainWindow(QtWidgets.QMainWindow):
                 card.pinch_requested.connect(self.pinch_phone)
                 card.view_only_toggled.connect(lambda ser: self.set_view_only([ser], not self.is_view_only(ser)))
                 card.set_view_only(self.is_view_only(dev.serial))
+                card.drag_moved.connect(self._on_card_dragged)
+                card.drag_finished.connect(self._on_card_dropped)
                 card.resized.connect(self._on_card_resized)
                 self.cards[dev.serial] = card
                 newly_added.append(dev.serial)
+
+        if newly_added:
+            self._order_cards()
 
         # Default Master if none selected and devices exist
         if (not self.master_serial or self.master_serial not in self.cards) and active_devices:
@@ -422,6 +432,65 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _connection_type(self, serial: str) -> str:
         return self.cards[serial].device.connection_type
+
+    def _order_cards(self):
+        """Puts the cards in the saved order, with phones never seen before at the end."""
+        new = [s for s in self.cards if s not in self.phone_order]
+        if new:
+            self.phone_order += new
+            self._save_order()
+        place = {s: i for i, s in enumerate(self.phone_order)}
+        cards = sorted(self.cards.items(), key=lambda item: place[item[0]])
+        self.cards.clear()
+        self.cards.update(cards)
+
+    def _save_order(self):
+        if not self.mock_mode:
+            self.device_manager.save_phone_order(self.phone_order)
+
+    def swap_phones(self, a: str, b: str):
+        """Exchanges the places of two phones and remembers it."""
+        if a == b or a not in self.cards or b not in self.cards:
+            return
+        i, j = self.phone_order.index(a), self.phone_order.index(b)
+        self.phone_order[i], self.phone_order[j] = b, a
+        self._save_order()
+        self._order_cards()
+        self._apply_visibility()
+        self._sync_master_screen_rect()  # at once, so a click cannot reach the phone that was here before
+
+    def _card_at(self, global_pos: QtCore.QPoint) -> Optional[str]:
+        pos = self.phone_area.mapFromGlobal(global_pos)
+        return next((s for s in self._shown if self.cards[s].geometry().contains(pos)), None)
+
+    def _on_card_dragged(self, serial: str, global_pos: QtCore.QPoint):
+        if not self._drag_hint:
+            # A window of its own: a normal widget would be hidden behind the videos
+            self._drag_hint = Toast(self)
+            self._drag_hint.setWordWrap(False)
+            self._drag_hint.setProperty("serial", serial)
+        target = self._card_at(global_pos)
+        for s, card in self.cards.items():
+            card.set_drag_state("source" if s == serial else "target" if s == target else "")
+        swap = target and target != serial
+        self._drag_hint.setText(f"{self._name(serial)}  ⇄  {self._name(target)}" if swap else self._name(serial))
+        self._drag_hint.adjustSize()
+        self._drag_hint.move(global_pos + QtCore.QPoint(14, 16))
+        self._drag_hint.show()
+
+    def _end_drag(self):
+        if self._drag_hint:
+            self._drag_hint.hide()
+            self._drag_hint.deleteLater()
+            self._drag_hint = None
+        for card in self.cards.values():
+            card.set_drag_state("")
+
+    def _on_card_dropped(self, serial: str, global_pos: QtCore.QPoint):
+        target = self._card_at(global_pos)
+        self._end_drag()
+        if target:
+            self.swap_phones(serial, target)
 
     def _wanted(self, hidden: set, types: set) -> List[str]:
         return [s for s in self.cards if s not in hidden and self._connection_type(s) in types]

@@ -12,6 +12,7 @@
 - **Xem trực tiếp** mọi phone nối qua USB, Wi-Fi hoặc giả lập, dùng [scrcpy](https://github.com/Genymobile/scrcpy).
 - **Đồng bộ thao tác**: chọn một *Master* và nhiều *Slave*. Chạm, vuốt, gõ phím trên Master sẽ lặp lại trên các Slave, theo đúng tỷ lệ từng màn hình. Dùng được chuột PC lẫn ngón tay chạm thẳng lên phone Master.
 - **Tự sắp xếp**: các phone luôn nằm cạnh nhau, cửa sổ ôm sát phone. Kéo viền thì tất cả co giãn theo. Nút mở rộng phóng to một phone 30% mà không che phone khác.
+- **Đổi chỗ phone**: kéo tên phone thả vào phone khác. Vị trí được nhớ cho lần mở sau.
 - **Zoom nội dung**: nút kính lúp + và − chụm hoặc tách hai ngón trên màn hình phone.
 - **Chỉ xem**: nút con mắt chặn mọi thao tác từ PC lên phone cho đến khi bạn mở khóa.
 - **Ẩn/hiện** từng phone, hoặc lọc theo USB, Wi-Fi, giả lập.

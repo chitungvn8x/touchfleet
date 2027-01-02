@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
+- Drag a phone by its name onto another one to swap their places; the order is remembered
 - Phones used over Wi-Fi are remembered and connected again when TouchFleet starts or the network drops; can be turned off in the Phone menu
 
 ## 1.1.1
